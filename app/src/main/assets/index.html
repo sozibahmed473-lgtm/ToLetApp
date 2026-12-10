@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>To-Let অ্যাপ - বাসা ও মেস ভাড়া</title>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { background-color: #f3f4f6; color: #1f2937; padding-bottom: 80px; }
+        
+        /* হেডার */
+        .header { background: linear-gradient(135deg, #2563eb, #1d4ed8); color: white; padding: 18px 16px; position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .header h1 { font-size: 20px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
+        .header p { font-size: 12px; opacity: 0.9; margin-top: 3px; }
+
+        /* সার্চ ও ফিল্টার */
+        .search-box { background: white; padding: 12px 16px; border-bottom: 1px solid #e5e7eb; }
+        .search-input { width: 100%; padding: 10px 14px; border: 1.5px solid #d1d5db; border-radius: 10px; font-size: 14px; outline: none; }
+        .search-input:focus { border-color: #2563eb; }
+        
+        .categories { display: flex; gap: 8px; overflow-x: auto; padding: 12px 16px; background: white; scrollbar-width: none; }
+        .categories::-webkit-scrollbar { display: none; }
+        .cat-btn { padding: 7px 14px; border-radius: 20px; border: 1px solid #d1d5db; background: #f9fafb; color: #374151; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+        .cat-btn.active { background: #2563eb; color: white; border-color: #2563eb; }
+
+        /* পোস্ট কার্ড */
+        .container { padding: 12px 16px; }
+        .card { background: white; border-radius: 14px; padding: 15px; margin-bottom: 14px; box-shadow: 0 2px 6px rgba(0,0,0,0.05); border: 1px solid #e5e7eb; }
+        .card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+        .badge { background: #dbeafe; color: #1e40af; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: 700; }
+        .rent { font-size: 18px; font-weight: 800; color: #059669; }
+        .title { font-size: 16px; font-weight: 700; color: #111827; margin-bottom: 6px; }
+        .info { font-size: 13px; color: #4b5563; margin-bottom: 5px; line-height: 1.5; }
+        .desc { font-size: 13px; color: #6b7280; background: #f9fafb; padding: 8px 10px; border-radius: 8px; margin: 8px 0; }
+        
+        .actions { display: flex; gap: 10px; margin-top: 12px; }
+        .btn-call { flex: 1; background: #10b981; color: white; text-align: center; padding: 10px; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 14px; }
+        .btn-wa { flex: 1; background: #25D366; color: white; text-align: center; padding: 10px; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 14px; }
+
+        /* ফ্লোটিং পোস্ট বাটন */
+        .fab { position: fixed; bottom: 20px; right: 20px; background: #2563eb; color: white; border: none; padding: 14px 20px; border-radius: 30px; font-size: 15px; font-weight: 700; box-shadow: 0 4px 14px rgba(37, 99, 235, 0.4); cursor: pointer; z-index: 200; }
+
+        /* পোস্ট মোডাল */
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); z-index: 300; overflow-y: auto; padding: 16px; }
+        .modal-content { background: white; border-radius: 16px; padding: 20px; max-width: 500px; margin: 10px auto; }
+        .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+        .close-btn { font-size: 24px; cursor: pointer; color: #6b7280; background: none; border: none; }
+        
+        .form-group { margin-bottom: 12px; }
+        .form-group label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; color: #374151; }
+        .form-control { width: 100%; padding: 10px; border: 1.5px solid #d1d5db; border-radius: 8px; font-size: 14px; }
+        .submit-btn { width: 100%; background: #2563eb; color: white; border: none; padding: 12px; border-radius: 10px; font-size: 15px; font-weight: 700; cursor: pointer; margin-top: 8px; }
+        
+        .empty-state { text-align: center; padding: 40px 20px; color: #6b7280; }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>🏠 টু-লেট খুঁজুন</h1>
+        <p>সহজেই ফ্যামিলি বাসা, মেস ও সাবলেট খুঁজুন বা পোস্ট দিন</p>
+    </div>
+
+    <div class="search-box">
+        <input type="text" id="searchInput" class="search-input" placeholder="🔍 এলাকা বা বাসার নাম লিখুন (যেমন: শঠিবাড়ি, ধাপ, সদর)..." onkeyup="filterPosts()">
+    </div>
+
+    <div class="categories" id="categoryBar">
+        <button class="cat-btn active" onclick="selectCategory('সব', this)">সব পোস্ট</button>
+        <button class="cat-btn" onclick="selectCategory('ফ্যামিলি বাসা', this)">ফ্যামিলি বাসা</button>
+        <button class="cat-btn" onclick="selectCategory('ব্যাচেলর মেস (ছাত্র)', this)">ব্যাচেলর মেস (ছাত্র)</button>
+        <button class="cat-btn" onclick="selectCategory('ছাত্রী মেস', this)">ছাত্রী মেস</button>
+        <button class="cat-btn" onclick="selectCategory('সাবলেট', this)">সাবলেট</button>
+        <button class="cat-btn" onclick="selectCategory('অফিস / দোকান', this)">অফিস / দোকান</button>
+    </div>
+
+    <div class="container" id="postsContainer">
+        <div class="empty-state">লোড হচ্ছে, অনুগ্রহ করে অপেক্ষা করুন...</div>
+    </div>
+
+    <button class="fab" onclick="openModal()">+ ভাড়ার পোস্ট দিন</button>
+
+    <!-- নতুন পোস্ট দেওয়ার ফর্ম -->
+    <div class="modal" id="postModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>নতুন টু-লেট পোস্ট দিন</h3>
+                <button class="close-btn" onclick="closeModal()">&times;</button>
+            </div>
+            <form id="toletForm" onsubmit="submitPost(event)">
+                <div class="form-group">
+                    <label>ক্যাটাগরি নির্বাচন করুন *</label>
+                    <select id="category" class="form-control" required>
+                        <option value="ফ্যামিলি বাসা">ফ্যামিলি বাসা</option>
+                        <option value="ব্যাচেলর মেস (ছাত্র)">ব্যাচেলর মেস (ছাত্র)</option>
+                        <option value="ছাত্রী মেস">ছাত্রী মেস</option>
+                        <option value="সাবলেট">সাবলেট</option>
+                        <option value="অফিস / দোকান">অফিস / দোকান</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>শিরোনাম (যেমন: ২ রুমের ফ্ল্যাট ভাড়া হবে) *</label>
+                    <input type="text" id="title" class="form-control" placeholder="সংক্ষিপ্ত শিরোনাম লিখুন" required>
+                </div>
+                <div class="form-group">
+                    <label>মাসিক ভাড়া (টাকায়) *</label>
+                    <input type="number" id="rent" class="form-control" placeholder="যেমন: 5500" required>
+                </div>
+                <div class="form-group">
+                    <label>এলাকা ও সম্পূর্ণ ঠিকানা *</label>
+                    <input type="text" id="location" class="form-control" placeholder="যেমন: শঠিবাড়ি বাজার, মিঠাপুকুর" required>
+                </div>
+                <div class="form-group">
+                    <label>কোন মাস থেকে ভাড়া হবে *</label>
+                    <input type="text" id="availableFrom" class="form-control" placeholder="যেমন: জানুয়ারি ২০২৭ / চলতি মাস" required>
+                </div>
+                <div class="form-group">
+                    <label>বিস্তারিত বিবরণ (রুম, বাথরুম, তলা ইত্যাদি)</label>
+                    <textarea id="details" class="form-control" rows="3" placeholder="২ বেড, ১ বাথ, বারান্দা, ৩য় তলা, ওয়াইফাই সুবিধা আছে..."></textarea>
+                </div>
+                <div class="form-group">
+                    <label>যোগাযোগের মোবাইল নম্বর *</label>
+                    <input type="tel" id="phone" class="form-control" placeholder="017XXXXXXXX" required>
+                </div>
+                <button type="submit" class="submit-btn" id="submitBtn">পোস্ট প্রকাশ করুন</button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // আপনার Firebase প্রজেক্টের কনফিগারেশন
+        const firebaseConfig = {
+            apiKey: "AIzaSyAz9N2XBWsvratmvKV0xF7ITZd9cqc-kvY",
+            authDomain: "toletapp-18242.firebaseapp.com",
+            databaseURL: "https://toletapp-18242-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "toletapp-18242",
+            storageBucket: "toletapp-18242.firebasestorage.app",
+            messagingSenderId: "746646110910",
+            appId: "1:746646110910:web:2cb939abb61ce75e4414ef"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        let allPosts = [];
+        let selectedCat = 'সব';
+
+        // ডাটাবেস থেকে লাইভ পোস্ট লোড করা
+        db.ref('tolet_posts').on('value', (snapshot) => {
+            allPosts = [];
+            snapshot.forEach((child) => {
+                allPosts.unshift({ id: child.key, ...child.val() });
+            });
+            filterPosts();
+        });
+
+        function selectCategory(cat, btn) {
+            selectedCat = cat;
+            document.querySelectorAll('.cat-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            filterPosts();
+        }
+
+        function filterPosts() {
+            const query = document.getElementById('searchInput').value.toLowerCase();
+            const container = document.getElementById('postsContainer');
+            
+            const filtered = allPosts.filter(post => {
+                const matchCat = (selectedCat === 'সব' || post.category === selectedCat);
+                const matchSearch = (post.location.toLowerCase().includes(query) || 
+                                     post.title.toLowerCase().includes(query) ||
+                                     (post.details && post.details.toLowerCase().includes(query)));
+                return matchCat && matchSearch;
+            });
+
+            if (filtered.length === 0) {
+                container.innerHTML = `<div class="empty-state">কোনো টু-লেট পোস্ট পাওয়া যায়নি।<br>নিচের বাটনে ক্লিক করে নতুন পোস্ট দিন!</div>`;
+                return;
+            }
+
+            container.innerHTML = filtered.map(post => {
+                const cleanPhone = post.phone.replace(/[^0-9]/g, '');
+                const waPhone = cleanPhone.startsWith('88') ? cleanPhone : '88' + cleanPhone;
+                return `
+                <div class="card">
+                    <div class="card-top">
+                        <span class="badge">${post.category}</span>
+                        <span class="rent">৳ ${post.rent}/মাস</span>
+                    </div>
+                    <div class="title">${post.title}</div>
+                    <div class="info">📍 <strong>ঠিকানা:</strong> ${post.location}</div>
+                    <div class="info">📅 <strong>উপলব্ধ:</strong> ${post.availableFrom}</div>
+                    ${post.details ? `<div class="desc">${post.details}</div>` : ''}
+                    <div class="actions">
+                        <a href="tel:${post.phone}" class="btn-call">📞 কল করুন</a>
+                        <a href="https://wa.me/${waPhone}?text=আসসালামু আলাইকুম, আপনার টু-লেট পোস্ট (${post.title}) দেখে যোগাযোগ করছি।" class="btn-wa">💬 WhatsApp</a>
+                    </div>
+                </div>
+                `;
+            }).join('');
+        }
+
+        function openModal() { document.getElementById('postModal').style.display = 'block'; }
+        function closeModal() { document.getElementById('postModal').style.display = 'none'; }
+
+        function submitPost(e) {
+            e.preventDefault();
+            const btn = document.getElementById('submitBtn');
+            btn.innerText = 'পোস্ট হচ্ছে...';
+            btn.disabled = true;
+
+            const newPost = {
+                category: document.getElementById('category').value,
+                title: document.getElementById('title').value,
+                rent: document.getElementById('rent').value,
+                location: document.getElementById('location').value,
+                availableFrom: document.getElementById('availableFrom').value,
+                details: document.getElementById('details').value,
+                phone: document.getElementById('phone').value,
+                createdAt: Date.now()
+            };
+
+            db.ref('tolet_posts').push(newPost)
+                .then(() => {
+                    document.getElementById('toletForm').reset();
+                    closeModal();
+                    alert('আপনার টু-লেট পোস্টটি সফলভাবে প্রকাশিত হয়েছে!');
+                })
+                .catch((err) => {
+                    alert('সমস্যা হয়েছে: ' + err.message);
+                })
+                .finally(() => {
+                    btn.innerText = 'পোস্ট প্রকাশ করুন';
+                    btn.disabled = false;
+                });
+        }
+    </script>
+</body>
+  </html>
